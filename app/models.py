@@ -20,6 +20,11 @@ class AddSongRequest(BaseModel):
         max_length=200,
         description="Title of the song to queue.",
     )
+    duration_seconds: int | None = Field(
+        default=None,
+        ge=0,
+        description="Track length in seconds, typically supplied from Spotify search.",
+    )
 
 
 class QueueItemResponse(BaseModel):
@@ -33,3 +38,16 @@ class QueueItemResponse(BaseModel):
         ...,
         description="Estimated time until this song starts, formatted as M:SS.",
     )
+    duration: str | None = Field(
+        default=None,
+        description="Track length formatted as M:SS, when known.",
+    )
+
+
+class TrackSearchResponse(BaseModel):
+    """A single search result returned by ``GET /search``."""
+
+    id: str
+    title: str
+    artist: str
+    duration: str

@@ -24,6 +24,7 @@ class QueueItem:
     song_title: str
     submitted_at: int
     votes: int = 0
+    duration_seconds: int | None = None
 
 
 class QueueService:
@@ -34,13 +35,20 @@ class QueueService:
         self._submission_counter = itertools.count()
         self._id_counter = itertools.count(1)
 
-    def add(self, *, name: str, song_title: str) -> QueueItem:
+    def add(
+        self,
+        *,
+        name: str,
+        song_title: str,
+        duration_seconds: int | None = None,
+    ) -> QueueItem:
         """Add a new song to the queue and return the stored item."""
         item = QueueItem(
             id=self._next_id(),
             requested_by=name,
             song_title=song_title,
             submitted_at=next(self._submission_counter),
+            duration_seconds=duration_seconds,
         )
         self._items[item.id] = item
         return item

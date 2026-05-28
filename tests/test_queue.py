@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
+from typing import Any
+
+import pytest
 from fastapi.testclient import TestClient
+
+from app.queue_limits import MAX_SONGS_PER_USER
+from app.spotify_client import TrackResult
 
 
 def test_empty_queue_returns_empty_list(client: TestClient) -> None:
@@ -77,3 +83,86 @@ def test_estimated_wait_uses_position_in_queue(client: TestClient) -> None:
     assert queue[0]["estimated_wait"] == "0:00"
     assert queue[1]["estimated_wait"] == "3:30"
     assert queue[2]["estimated_wait"] == "7:00"
+
+
+def test_add_song_with_duration_returns_formatted_duration(client: TestClient) -> None:
+    response = client.post(
+        "/queue",
+        json={
+            "name": "Alice",
+            "song_title": "Bohemian Rhapsody",
+            "duration_seconds": 354,
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["duration"] == "5:54"
+
+
+def test_queue_limit_rejects_after_three_songs(client: TestClient) -> None:
+    for index in range(MAX_SONGS_PER_USER):
+        response = client.post(
+            "/queue",
+            json={"name": "Alice", "song_title": f"Song {index}"},
+        )
+        assert response.status_code == 201
+
+    response = client.post(
+        "/queue",
+        json={"name": "Alice", "song_title": "One Too Many"},
+    )
+    assert response.status_code == 429
+
+
+@pytest.fixture()
+def patched_spotify(monkeypatch: pytest.MonkeyPatch):
+    """Stub out the route-level Spotify client with deterministic results."""
+
+    def _install(results: list[TrackResult]) -> None:
+        def fake_search_tracks(self, query, **_kwargs):
+            return list(results)
+
+        monkeypatch.setattr(
+            "app.spotify_client.SpotifyClient.search_tracks",
+            fake_search_tracks,
+        )
+
+    return _install
+
+
+def test_search_returns_formatted_tracks(
+    client: TestClient, patched_spotify: Any
+) -> None:
+    patched_spotify(
+        [
+            TrackResult(
+                id="track-1",
+                title="Don't Stop Believin'",
+                artist="Journey",
+                duration_seconds=251,
+            ),
+            TrackResult(
+                id="track-2",
+                title="Mr. Brightside",
+                artist="The Killers",
+                duration_seconds=222,
+            ),
+        ]
+    )
+
+    response = client.get("/search", params={"q": "anthem"})
+    assert response.status_code == 200
+    assert response.json() == [
+        {
+            "id": "track-1",
+            "title": "Don't Stop Believin'",
+            "artist": "Journey",
+            "duration": "4:11",
+        },
+        {
+            "id": "track-2",
+            "title": "Mr. Brightside",
+            "artist": "The Killers",
+            "duration": "3:42",
+        },
+    ]
